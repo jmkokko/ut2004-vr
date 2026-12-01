@@ -11,6 +11,9 @@ menus floating in front of you.
 
 <sub>Real play in the headset, recorded from the desktop mirror (one eye).</sub>
 
+**▶ [Watch the gameplay video on YouTube](https://www.youtube.com/watch?v=UaNrIn3AqqA)** (3 minutes: the menus in VR, a
+deathmatch with motion controllers, keyboard and mouse mode, and Assault on foot and in a vehicle).
+
 ## Features
 
 - **The gun is in your hand.** Point the controller to aim; shots, beams and projectiles leave the muzzle. An
