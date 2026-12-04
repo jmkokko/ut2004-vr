@@ -200,6 +200,7 @@ struct GunCal
 var array<GunCal> GunCals;
 var int    CurCal;              // index into GunCals for the shown gun, -1 = not calibrated yet
 var bool   bGunCalibrated;
+var VRMeshView MeshView;          // debug: VRMeshView
 var float NextBeamLog;          // debug: LogAimBeams
 var vector GunTarget;           // world point where the muzzle sits this tick
 var vector GunHandleW, GunHandW; // debug: the handle point and the hand this tick
@@ -2866,6 +2867,74 @@ exec function VRFighterAim(string S)
 }
 
 // debug: press a controller button for 0.3 s, as the proxy would report it: use, jump, next, prev, dodge, crouch, alt, fire
+// debug: a weapon's first-person model in front of your eyes, turned by <yaw> <pitch> degrees from the view you'd
+// have of it in 2D (0 0 = from behind; 180 0 = from the muzzle end), optionally playing [anim] (looped):
+// VRMeshView XWeapons.FlakCannon 90 0 Fire. Logs its size and which of the usual animations it has.
+// "VRMeshView off" removes it.
+exec function VRMeshView(string S)
+{
+	local array<string> P;
+	local class<Weapon> C;
+	local vector Ctr, Want, X, Y, Z;
+	local plane Sphere;
+	local rotator R;
+	local float Dist;
+	local int i;
+	local string Have;
+	local array<name> Anims;
+	local name Play;
+	if ( Split(S, " ", P) < 1 )
+		return;
+	if ( P[0] ~= "off" )
+	{
+		if ( MeshView != None )
+			MeshView.Destroy();
+		MeshView = None;
+		return;
+	}
+	C = class<Weapon>(DynamicLoadObject(P[0], class'Class', true));
+	if ( C == None || C.default.Mesh == None )
+	{
+		Log("UT2004VR: VRMeshView: no weapon mesh for "$P[0], 'UT2004VR');
+		return;
+	}
+	if ( MeshView == None )
+		MeshView = Spawn(class'VRMeshView', self,, VRHeadWorld);
+	if ( MeshView == None )
+		return;
+	MeshView.LinkMesh(C.default.Mesh);
+	MeshView.SetDrawScale(C.default.DrawScale);
+	MeshView.Skins = C.default.Skins;
+	R.Yaw = VRHeadRot.Yaw;
+	if ( P.Length > 1 ) R.Yaw += int(float(P[1]) * 65536.0 / 360.0);
+	if ( P.Length > 2 ) R.Pitch = int(float(P[2]) * 65536.0 / 360.0);
+	MeshView.SetRotation(R);
+	Anims[0]='Idle'; Anims[1]='Fire'; Anims[2]='AltFire'; Anims[3]='Reload'; Anims[4]='Pickup'; Anims[5]='PutDown';
+	Anims[6]='Charge'; Anims[7]='WindUp'; Anims[8]='WindDown'; Anims[9]='FireLoop'; Anims[10]='AltFireLoop'; Anims[11]='Select';
+	Play = '';
+	for ( i = 0; i < Anims.Length; i++ )
+		if ( P.Length > 3 && string(Anims[i]) ~= P[3] )
+			Play = Anims[i];
+	if ( Play != '' && MeshView.HasAnim(Play) )
+		MeshView.LoopAnim(Play, 0.5);
+	else
+		MeshView.StopAnimating();
+	// centre the model's bounding sphere straight ahead, far enough for all of it to fit in the view
+	MeshView.SetLocation(VRHeadWorld);
+	Sphere = MeshView.GetRenderBoundingSphere();
+	Ctr.X = Sphere.X; Ctr.Y = Sphere.Y; Ctr.Z = Sphere.Z;
+	Dist = FMax(20, Sphere.W * 1.05);
+	R.Pitch = 0;
+	R.Yaw = VRHeadRot.Yaw;
+	GetAxes(R, X, Y, Z);
+	Want = VRHeadWorld + X * Dist;
+	MeshView.SetLocation(VRHeadWorld + (Want - Ctr));
+	for ( i = 0; i < Anims.Length; i++ )
+		if ( MeshView.HasAnim(Anims[i]) )
+			Have = Have $ Anims[i] $ " ";
+	Log("UT2004VR: VRMeshView "$C.Name$" mesh "$C.default.Mesh$" scale "$C.default.DrawScale$" radius "$Sphere.W$" anims: "$Have, 'UT2004VR');
+}
+
 exec function VRTapBtn(string B)
 {
 	local array<string> P;
