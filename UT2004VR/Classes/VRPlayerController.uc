@@ -213,15 +213,27 @@ var Actor  GunModel;            // what is drawn in the hand (third-person model
 struct FPGunSet
 {
 	var string Weapon;          // weapon class name
-	var float  Scale;           // times the weapon's own DrawScale (its first-person models are oversized)
+	var float  Scale;           // size: 1 = the third-person model's bounding sphere
 	var vector Offset;          // uu along the barrel, right, up (after putting its muzzle on the third-person one's)
 	var rotator Turn;           // extra turn of the model, in the barrel frame
+	var name   MuzzleBone;      // its muzzle (none: 'tip')
+	var name   BackBone;        // a bone further back on the barrel line (none: the model's own forward, +X)
 };
 var config bool bFirstPersonModels; // hold the listed weapons' animated first-person models
 var config array<FPGunSet> FPGuns; // which weapons: Weapon (class name), Scale, Offset (uu), Turn
 var VRMeshView FPGun;           // the copy being shown
 var class<Weapon> FPGunClass;   // ... of this weapon
 var vector FPTipL, FPDirL;      // its muzzle and barrel direction in its own space at DrawScale 1, at rest
+var float  FPRad;                // its bounding-sphere radius at DrawScale 1
+struct FPMeasure
+{
+	var class<Weapon> Cls;
+	var vector TipL, DirL;
+	var float  Rad;
+	var int    State;
+};
+var array<FPMeasure> FPMeasures;    // the measurements, kept per weapon class
+var float  NextFPLog;
 var int    FPMeasured;          // 0 = not yet, 1 = measured, -1 = no usable bones
 var float  FPSince;             // when it was linked
 var bool   bFPGunCompare;       // debug: keep the third-person model drawn too, to line the two up ...
@@ -2383,14 +2395,26 @@ function LogFPBones(Actor M)
 	local array<name> B;
 	local int i;
 	local coords C;
-	B[0]='tip'; B[1]='Bone_Barrel'; B[2]='bone_shell'; B[3]='bone_feed'; B[4]='Bone_Flash'; B[5]='root';
-	B[6]='Bone_root'; B[7]='Bip01'; B[8]='Bone_grip'; B[9]='Bone_Muzzle'; B[10]='bone_trigger'; B[11]='Bone_Base';
-	B[12]='Bone01'; B[13]='weapon'; B[14]='Bone_weapon'; B[15]='Bone_Handle';
+	B[0]='tip'; B[1]='Bone_Barrel'; B[2]='Bone_Flash'; B[3]='root'; B[4]='Bone Barrels'; B[5]='Bone gear';
+	B[6]='Bone_tip'; B[7]='Bone_Muzzle'; B[8]='flash'; B[9]='muzzle'; B[10]='Bone_Shield'; B[11]='Bone_Canister';
+	B[12]='Bone_Sight'; B[13]='Bone_Front'; B[14]='Bone_Back'; B[15]='Bone_Grip'; B[16]='Bone_Barrels'; B[17]='Barrel';
+	B[18]='Bone_Gun'; B[19]='Bone_Body'; B[20]='Bone_Dish'; B[21]='Bone_Plunger'; B[22]='Bone_Link'; B[23]='Bone_Bio';
 	for ( i = 0; i < B.Length; i++ )
 	{
 		C = M.GetBoneCoords(B[i]);
 		Log("UT2004VR: bone "$B[i]$" at "$((C.Origin - M.Location) << M.Rotation)$" x "$(C.XAxis << M.Rotation), 'UT2004VR');
 	}
+}
+
+function KeepFPMeasure(class<Weapon> C)
+{
+	local int i;
+	i = FPMeasures.Length;
+	FPMeasures[i].Cls = C;
+	FPMeasures[i].TipL = FPTipL;
+	FPMeasures[i].DirL = FPDirL;
+	FPMeasures[i].Rad = FPRad;
+	FPMeasures[i].State = FPMeasured;
 }
 
 // debug (bFPGunCompare): turn M by FPCompareYaw about the aim's up through the hand, 80 uu further ahead
@@ -2464,6 +2488,7 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 	local float S, Frame, Rate;
 	local name Seq;
 	local rotator R;
+	local plane Sphere;
 
 	i = FindFPGun(W);
 	if ( i < 0 )
@@ -2481,6 +2506,14 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 		FPGun.SetRotation(rot(0,0,0));
 		FPMeasured = 0;
 		FPSince = Level.TimeSeconds;
+		for ( ch = 0; ch < FPMeasures.Length; ch++ )
+			if ( FPMeasures[ch].Cls == W.Class )
+			{
+				FPTipL = FPMeasures[ch].TipL;
+				FPDirL = FPMeasures[ch].DirL;
+				FPRad = FPMeasures[ch].Rad;
+				FPMeasured = FPMeasures[ch].State;
+			}
 		if ( W.IsA('RocketLauncher') )
 		{
 			// RocketLauncher.BringUp: the shell and feed play the loading animation on their own channels
@@ -2503,10 +2536,18 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 			FPGun.SetAnimFrame(Frame, ch);
 		}
 	}
+	// the bones the weapons turn from code: the rocket barrel, the minigun's barrels and gear (Minigun.UpdateRoll)
 	if ( RocketLauncher(W) != None )
 	{
 		R.Roll = RocketLauncher(W).BarrelRotation;
 		FPGun.SetBoneRotation('Bone_Barrel', R, 0, 1);
+	}
+	else if ( Minigun(W) != None )
+	{
+		R.Roll = int(Minigun(W).CurrentRoll);
+		FPGun.SetBoneRotation('Bone Barrels', R, 0, Minigun(W).Blend);
+		R.Roll = Minigun(W).GearOffset + R.Roll * Minigun(W).GearRatio;
+		FPGun.SetBoneRotation('Bone gear', R, 0, Minigun(W).Blend);
 	}
 	// measure the muzzle and barrel once it has been posed for a moment (unrotated, scale 1, hidden meanwhile)
 	if ( FPMeasured == 0 )
@@ -2516,19 +2557,30 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 		FPGun.SetLocation(A.Location);
 		if ( Level.TimeSeconds - FPSince < 0.4 )
 			return false;
-		Tip = FPGun.GetBoneCoords('tip');
-		Bar = FPGun.GetBoneCoords('Bone_Barrel');
+		if ( FPGuns[i].MuzzleBone == '' )
+			Tip = FPGun.GetBoneCoords('tip');
+		else
+			Tip = FPGun.GetBoneCoords(FPGuns[i].MuzzleBone);
 		FPTipL = Tip.Origin - FPGun.Location;
-		Lx = Tip.Origin - Bar.Origin;
-		if ( VSize(Lx) < 1 )
+		Sphere = FPGun.GetRenderBoundingSphere();
+		FPRad = FMax(1, Sphere.W);
+		FPDirL = vect(1,0,0);
+		if ( FPGuns[i].BackBone != '' )
 		{
-			FPMeasured = -1;
-			Log("UT2004VR: first-person model "$W.Mesh$": no tip and Bone_Barrel bones, the third-person model stays", 'UT2004VR');
-			return false;
+			Bar = FPGun.GetBoneCoords(FPGuns[i].BackBone);
+			Lx = Tip.Origin - Bar.Origin;
+			if ( VSize(Lx) < 1 )
+			{
+				FPMeasured = -1;
+				KeepFPMeasure(W.Class);
+				Log("UT2004VR: first-person model "$W.Mesh$": muzzle and back bones at the same place, the third-person model stays", 'UT2004VR');
+				return false;
+			}
+			FPDirL = Normal(Lx);
 		}
-		FPDirL = Normal(Lx);
 		FPMeasured = 1;
-		Log("UT2004VR: first-person model "$W.Mesh$" muzzle "$FPTipL$" barrel "$FPDirL$"; third-person "$A.Class.Name$" muzzle "$G.TipL, 'UT2004VR');
+		KeepFPMeasure(W.Class);
+		Log("UT2004VR: first-person model "$W.Mesh$" muzzle "$FPTipL$" barrel "$FPDirL$" radius "$FPRad$"; third-person "$A.Class.Name$" muzzle "$G.TipL$" radius "$G.Rad$": scale "$(G.Rad / FPRad * FPGuns[i].Scale), 'UT2004VR');
 		if ( bDebugLog )
 			LogFPBones(FPGun);
 	}
@@ -2550,13 +2602,22 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 	Ax = Lx.X * Bx + Ly.X * By + Lz.X * Bz;
 	Ay = Lx.Y * Bx + Ly.Y * By + Lz.Y * Bz;
 	Az = Lx.Z * Bx + Ly.Z * By + Lz.Z * Bz;
-	S = W.default.DrawScale * FPGuns[i].Scale;
+	S = G.Rad / FPRad * FPGuns[i].Scale;
 	FPGun.SetDrawScale(S);
 	FPGun.SetRotation(OrthoRotation(Ax, Ay, Az));
 	TipW = A.Location + G.TipL.X * Xw + G.TipL.Y * Yw + G.TipL.Z * Zw;
 	Ofs = FPGuns[i].Offset;
 	FPGun.SetLocation(TipW + Ofs.X * Cx + Ofs.Y * Cy + Ofs.Z * Cz - S * (FPTipL.X * Ax + FPTipL.Y * Ay + FPTipL.Z * Az));
 	FPGun.bHidden = false;
+	if ( bDebugLog && Level.TimeSeconds > NextFPLog )
+	{
+		NextFPLog = Level.TimeSeconds + 0.15;
+		W.GetAnimParams(0, Seq, Frame, Rate);
+		Tip = FPGun.GetBoneCoords(FPGuns[i].MuzzleBone);
+		if ( FPGuns[i].MuzzleBone == '' )
+			Tip = FPGun.GetBoneCoords('tip');
+		Log("UT2004VR: FP "$W.Class.Name$" anim "$Seq$" "$Frame$" rate "$Rate$" muzzle "$(((Tip.Origin - FPGun.Location) << FPGun.Rotation) / S)$" axis "$(Tip.XAxis << FPGun.Rotation), 'UT2004VR');
+	}
 	return true;
 }
 
@@ -5913,7 +5974,12 @@ defaultproperties
 	ScopeStickZoom=0.6
 	RecoilScale=1.0
 	bFirstPersonModels=true
-	FPGuns(0)=(Weapon="RocketLauncher",Scale=0.4)
+	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,BackBone="Bone_Barrel")
+	FPGuns(1)=(Weapon="Minigun",Scale=1.0,MuzzleBone="Flash")
+	FPGuns(2)=(Weapon="LinkGun",Scale=1.0)
+	FPGuns(3)=(Weapon="BioRifle",Scale=1.0)
+	FPGuns(4)=(Weapon="ShieldGun",Scale=1.0,MuzzleBone="Bone_Flash")
+	FPGuns(5)=(Weapon="Painter",Scale=1.0,MuzzleBone="Bone_Flash")
 	RecoilReturn=0.22
 	Recoils(0)=(Fire="ZoomSuperShockBeamFire",Back=8,Up=10)
 	Recoils(1)=(Fire="SuperShockBeamFire",Back=8,Up=10)

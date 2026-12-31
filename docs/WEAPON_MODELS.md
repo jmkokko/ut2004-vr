@@ -30,14 +30,18 @@ hand.
 | Grenade Launcher | `ONSWeapons-A.GrenadeLauncher_1st` | 1.0 | Idle Fire PutDown Select | Partial: right side and front missing |
 | Mine Layer | `ONSWeapons-A.MineLayer_1st` | 1.0 | Idle Fire PutDown Select | Partial: front missing |
 
-## What it would take
+## In use
 
-For the complete models, a per-weapon option to hold the first-person model instead:
-1. **Grip and scale:** measure each model like the third-person ones (bounding sphere, `tip` bone) and scale it to
-   real size (first-person models are about 1.7x too big), with its own grip offsets.
-2. **Animations:** play Idle / Fire / AltFire / Select / PutDown from the weapon's fire modes, as UT does for
-   the 2D view, and keep the code-driven bones (Minigun barrels, rocket barrel). First-person animations may
-   move the gun toward the camera (recoil, raise); those may need damping in the hand.
-3. **Fallback:** the partial models keep the third-person model, unless someone rebuilds their missing sides.
+The six complete models are held in the hand (`bFirstPersonModels`, the `FPGuns` list in
+[the configuration](CONFIGURATION.md)): Rocket Launcher, Minigun, Link Gun, Bio-Rifle, Shield Gun and Ion Painter.
+A copy of the first-person model plays the weapon's own animations (the raise and lower of a weapon switch
+excepted) and the bones the game turns from code (the rocket barrel, the minigun's barrels and gear). It lies over
+the hidden third-person model: its muzzle bone (`tip`, the Minigun's `Flash`, the Shield Gun's and Painter's
+`Bone_Flash`) on the third-person muzzle, its forward along the barrel, scaled to the third-person model's bounding
+sphere. Grip, aim, shots and recoil stay with the third-person model; behind view keeps it.
 
-The Minigun (spinning barrels), Rocket Launcher, Link Gun and Bio-Rifle would show the difference best.
+Debug: `bFPGunCompare` with `FPCompareYaw 90` and `FPCompareUp 30` shows both models side by side in front of you;
+`VRFPGunSet "<scale> <along> <right> <up> [pitch yaw roll]"` changes the shown weapon's set live.
+
+The partial models keep the third-person model, unless someone rebuilds their missing sides. The Translocator and
+the Classic Sniper Rifle could be checked closer.
