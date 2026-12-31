@@ -177,6 +177,13 @@ Change a setting while the game is closed, or from the console with
 | `bCalib` | - | debug: projection test markers at known angles |
 | `bCalibGun` | - | debug: mark the muzzle and candidate barrel lines in the eye images |
 
+## Other
+
+| Setting | Default | What it does |
+|---|---|---|
+| `bFirstPersonModels` | `true` | hold the listed weapons' animated first-person models |
+| `FPGuns` | `(list)` | which weapons: Weapon (class name), Scale, Offset (uu), Turn |
+
 ## Saved tuning (`[UT2004VR.VRTuning]`)
 
 Written by the tuning console commands; the defaults are the author's play-tested set.

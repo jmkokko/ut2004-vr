@@ -196,6 +196,8 @@ struct GunCal
 	var vector TipL;            // muzzle (tip bone) in attachment space
 	var vector GripL;           // the hand bone the model normally hangs from, in attachment space
 	var vector Xb, Yb, Zb;      // barrel frame in attachment space
+	var vector CtrL;            // bounding-sphere centre in attachment space
+	var float  Rad;             // bounding-sphere radius (uu)
 };
 var array<GunCal> GunCals;
 var int    CurCal;              // index into GunCals for the shown gun, -1 = not calibrated yet
@@ -205,6 +207,26 @@ var float NextBeamLog;          // debug: LogAimBeams
 var vector GunTarget;           // world point where the muzzle sits this tick
 var vector GunHandleW, GunHandW; // debug: the handle point and the hand this tick
 var Actor  GunModel;            // what is drawn in the hand (third-person model; complete and real-size)
+// first-person models held in the hand (the weapons whose first-person model is complete from every side,
+// docs/WEAPON_MODELS.md): a copy of the model that follows the weapon's own animations, laid over the
+// third-person model (which keeps the grip, aim, muzzle and recoil, hidden)
+struct FPGunSet
+{
+	var string Weapon;          // weapon class name
+	var float  Scale;           // times the weapon's own DrawScale (its first-person models are oversized)
+	var vector Offset;          // uu along the barrel, right, up (after putting its muzzle on the third-person one's)
+	var rotator Turn;           // extra turn of the model, in the barrel frame
+};
+var config bool bFirstPersonModels; // hold the listed weapons' animated first-person models
+var config array<FPGunSet> FPGuns; // which weapons: Weapon (class name), Scale, Offset (uu), Turn
+var VRMeshView FPGun;           // the copy being shown
+var class<Weapon> FPGunClass;   // ... of this weapon
+var vector FPTipL, FPDirL;      // its muzzle and barrel direction in its own space at DrawScale 1, at rest
+var int    FPMeasured;          // 0 = not yet, 1 = measured, -1 = no usable bones
+var float  FPSince;             // when it was linked
+var bool   bFPGunCompare;       // debug: keep the third-person model drawn too, to line the two up ...
+var float  FPCompareYaw;        // ... both turned this much (degrees) about the hand and put 80 uu ahead
+var float  FPCompareUp;         // ... and the first-person one raised this much (uu)
 // recoil: each shot kicks the gun back and its muzzle up, and it springs back. Only the model moves: shots still go
 // along your aim. The first-person weapons' fire animations (UT's kick) are on models with arms and missing backs,
 // so the held third-person model gets this one instead.
@@ -336,6 +358,8 @@ function PostBeginPlay()
 function Destroyed()
 {
 	local int i;
+	if ( FPGun != None )
+		FPGun.Destroy();
 	for ( i = 0; i < 2; i++ )
 		if ( EyeTex[i] != None )
 		{
@@ -415,7 +439,7 @@ event PlayerTick(float DeltaTime)
 		// the gun model and laser are left over from the dead pawn
 		UpdateLaser(false, vect(0,0,0), vect(1,0,0));
 		if ( GunModel != None )
-			GunModel.bHidden = true;
+			{ GunModel.bHidden = true; HideFPGun(); }
 		if ( (bBtnFire && !bOldFire) || (bBtnAlt && !bOldAlt) )
 		{
 			bMenuBeforeRespawn = false;   // a mid-game menu can't be used in the headset
@@ -448,7 +472,7 @@ event PlayerTick(float DeltaTime)
 		else
 			UpdateLaser(false, vect(0,0,0), vect(1,0,0));
 		if ( GunModel != None )
-			GunModel.bHidden = true;
+			{ GunModel.bHidden = true; HideFPGun(); }
 		UpdateHeadWorld();
 		// the vehicles UT hides in first person (Raptor, Manta): drawn around you if the seat says so; in behind view
 		// UT shows them anyway
@@ -468,7 +492,7 @@ event PlayerTick(float DeltaTime)
 		{
 			UpdateLaser(false, vect(0,0,0), vect(1,0,0));
 			if ( GunModel != None )
-				GunModel.bHidden = true;
+				{ GunModel.bHidden = true; HideFPGun(); }
 		}
 		UpdateHeadWorld();
 		// the trigger: skips the startup intro to the menu, like a click does; otherwise presses fire (joins the match;
@@ -2136,6 +2160,8 @@ function int CalibrateModel(Actor A)
 		G.Zb = -G.Zb;
 		G.Yb = -G.Yb;
 	}
+	G.CtrL = Ctr;
+	G.Rad = Sphere.W;
 	GunCals[GunCals.Length] = G;
 	Log("UT2004VR: calibrated "$A.Class$" tip="$G.TipL$" grip="$G.GripL$" centre="$Ctr$" barrel="$G.Xb$" up="$G.Zb, 'UT2004VR');
 	return GunCals.Length - 1;
@@ -2193,6 +2219,7 @@ function UpdateGun()
 	if ( bScopeOn )
 		HideLens();
 	bScopeOn = false;
+	HideFPGun();
 	if ( Pawn == None )
 		return;
 	W = Pawn.Weapon;
@@ -2212,7 +2239,7 @@ function UpdateGun()
 		return;
 	A = W.ThirdPersonActor;
 	if ( GunModel != None && GunModel != A )
-		GunModel.bHidden = true;
+		{ GunModel.bHidden = true; HideFPGun(); }
 	GunModel = A;
 	if ( A == None )
 		return;
@@ -2299,6 +2326,19 @@ function UpdateGun()
 		A.SetLocation(HandW - (HandleL.X * Xw + HandleL.Y * Yw + HandleL.Z * Zw));
 		ApplyRecoil(W, A, HandW, X, Z, Xw, Yw, Zw);
 	}
+	if ( !bTPGun && !(bKeyboardMouse && GunHand() == 2) && UpdateFPGun(W, A, G, Xw, Yw, Zw) )
+	{
+		if ( bFPGunCompare )
+		{
+			ShowSideways(A, HandW, X, Y, Z);
+			ShowSideways(FPGun, HandW, X, Y, Z);
+			FPGun.SetLocation(FPGun.Location + Z * FPCompareUp);
+		}
+		else
+			A.bHidden = true;
+	}
+	else
+		HideFPGun();
 	TipW = A.Location + G.TipL.X * Xw + G.TipL.Y * Yw + G.TipL.Z * Zw;
 	// Weapon Hand "Hidden" (keyboard mode): no gun in view; the shots still leave from where it would be, the middle
 	if ( bKeyboardMouse && GunHand() == 2 && !bTPGun )
@@ -2335,6 +2375,189 @@ function UpdateGun()
 		W.SetDrawScale(W.Default.DrawScale * 0.001);
 	W.SetRotation(Rotation);
 	W.SetLocation(TipW + X * 15);
+}
+
+// debug: where a first-person model's bones are (its own space, scale 1)
+function LogFPBones(Actor M)
+{
+	local array<name> B;
+	local int i;
+	local coords C;
+	B[0]='tip'; B[1]='Bone_Barrel'; B[2]='bone_shell'; B[3]='bone_feed'; B[4]='Bone_Flash'; B[5]='root';
+	B[6]='Bone_root'; B[7]='Bip01'; B[8]='Bone_grip'; B[9]='Bone_Muzzle'; B[10]='bone_trigger'; B[11]='Bone_Base';
+	B[12]='Bone01'; B[13]='weapon'; B[14]='Bone_weapon'; B[15]='Bone_Handle';
+	for ( i = 0; i < B.Length; i++ )
+	{
+		C = M.GetBoneCoords(B[i]);
+		Log("UT2004VR: bone "$B[i]$" at "$((C.Origin - M.Location) << M.Rotation)$" x "$(C.XAxis << M.Rotation), 'UT2004VR');
+	}
+}
+
+// debug (bFPGunCompare): turn M by FPCompareYaw about the aim's up through the hand, 80 uu further ahead
+function ShowSideways(Actor M, vector HandW, vector X, vector Y, vector Z)
+{
+	local vector V, Mx, My, Mz;
+	local float C, S;
+	C = Cos(FPCompareYaw * 0.0174533);
+	S = Sin(FPCompareYaw * 0.0174533);
+	GetAxes(M.Rotation, Mx, My, Mz);
+	V = M.Location - HandW;
+	M.SetLocation(HandW + X * 80 + TurnAbout(V, X, Y, Z, C, S));
+	M.SetRotation(OrthoRotation(TurnAbout(Mx, X, Y, Z, C, S), TurnAbout(My, X, Y, Z, C, S), TurnAbout(Mz, X, Y, Z, C, S)));
+}
+
+function vector TurnAbout(vector V, vector X, vector Y, vector Z, float C, float S)
+{
+	local float A, B;
+	A = V dot X;
+	B = V dot Y;
+	return (A * C - B * S) * X + (A * S + B * C) * Y + (V dot Z) * Z;
+}
+
+// debug: the shown weapon's first-person model set: "<scale> <along> <right> <up> [<pitch> <yaw> <roll> degrees]"
+exec function VRFPGunSet(string S)
+{
+	local array<string> P;
+	local int i;
+	if ( Pawn == None )
+		return;
+	i = FindFPGun(Pawn.Weapon);
+	if ( i < 0 || Split(S, " ", P) < 4 )
+		return;
+	FPGuns[i].Scale = float(P[0]);
+	FPGuns[i].Offset.X = float(P[1]);
+	FPGuns[i].Offset.Y = float(P[2]);
+	FPGuns[i].Offset.Z = float(P[3]);
+	if ( P.Length >= 7 )
+	{
+		FPGuns[i].Turn.Pitch = int(float(P[4]) * 65536.0 / 360.0);
+		FPGuns[i].Turn.Yaw = int(float(P[5]) * 65536.0 / 360.0);
+		FPGuns[i].Turn.Roll = int(float(P[6]) * 65536.0 / 360.0);
+	}
+	Log("UT2004VR: first-person model set "$FPGuns[i].Weapon$" scale "$FPGuns[i].Scale$" offset "$FPGuns[i].Offset$" turn "$FPGuns[i].Turn, 'UT2004VR');
+}
+
+function HideFPGun()
+{
+	if ( FPGun != None )
+		FPGun.bHidden = true;
+}
+
+function int FindFPGun(Weapon W)
+{
+	local int i;
+	if ( !bFirstPersonModels || W == None || W.Mesh == None )
+		return -1;
+	for ( i = 0; i < FPGuns.Length; i++ )
+		if ( string(W.Class.Name) ~= FPGuns[i].Weapon )
+			return i;
+	return -1;
+}
+
+// the weapon's first-person model in the hand, over the third-person model A (placed this tick, axes Xw, Yw, Zw):
+// its muzzle ('tip' bone) on A's muzzle, its barrel (Bone_Barrel to tip, as posed at rest) along A's barrel
+function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vector Zw)
+{
+	local int i, ch;
+	local vector Bx, By, Bz, Ax, Ay, Az, Lx, Ly, Lz, Cx, Cy, Cz, Ofs, TipW;
+	local coords Tip, Bar;
+	local float S, Frame, Rate;
+	local name Seq;
+	local rotator R;
+
+	i = FindFPGun(W);
+	if ( i < 0 )
+		return false;
+	if ( FPGun == None )
+		FPGun = Spawn(class'VRMeshView', self);
+	if ( FPGun == None )
+		return false;
+	if ( FPGunClass != W.Class )
+	{
+		FPGunClass = W.Class;
+		FPGun.LinkMesh(W.Mesh);
+		FPGun.Skins = W.Skins;
+		FPGun.SetDrawScale(1);
+		FPGun.SetRotation(rot(0,0,0));
+		FPMeasured = 0;
+		FPSince = Level.TimeSeconds;
+		if ( W.IsA('RocketLauncher') )
+		{
+			// RocketLauncher.BringUp: the shell and feed play the loading animation on their own channels
+			FPGun.AnimBlendParams(1, 1.0, 0.0, 0.0, 'bone_shell');
+			FPGun.AnimBlendParams(2, 1.0, 0.0, 0.0, 'bone_feed');
+		}
+	}
+	// the weapon's animations on every channel (the raise and lower of a weapon switch excepted: the hand does those)
+	for ( ch = 0; ch < 3; ch++ )
+	{
+		W.GetAnimParams(ch, Seq, Frame, Rate);
+		if ( ch == 0 && (Seq == W.SelectAnim || Seq == W.PutDownAnim || Seq == '') )
+		{
+			Seq = W.IdleAnim;
+			Frame = 0;
+		}
+		if ( Seq != '' && FPGun.HasAnim(Seq) )
+		{
+			FPGun.PlayAnim(Seq, 0, 0, ch);
+			FPGun.SetAnimFrame(Frame, ch);
+		}
+	}
+	if ( RocketLauncher(W) != None )
+	{
+		R.Roll = RocketLauncher(W).BarrelRotation;
+		FPGun.SetBoneRotation('Bone_Barrel', R, 0, 1);
+	}
+	// measure the muzzle and barrel once it has been posed for a moment (unrotated, scale 1, hidden meanwhile)
+	if ( FPMeasured == 0 )
+	{
+		FPGun.SetDrawScale(1);
+		FPGun.SetRotation(rot(0,0,0));
+		FPGun.SetLocation(A.Location);
+		if ( Level.TimeSeconds - FPSince < 0.4 )
+			return false;
+		Tip = FPGun.GetBoneCoords('tip');
+		Bar = FPGun.GetBoneCoords('Bone_Barrel');
+		FPTipL = Tip.Origin - FPGun.Location;
+		Lx = Tip.Origin - Bar.Origin;
+		if ( VSize(Lx) < 1 )
+		{
+			FPMeasured = -1;
+			Log("UT2004VR: first-person model "$W.Mesh$": no tip and Bone_Barrel bones, the third-person model stays", 'UT2004VR');
+			return false;
+		}
+		FPDirL = Normal(Lx);
+		FPMeasured = 1;
+		Log("UT2004VR: first-person model "$W.Mesh$" muzzle "$FPTipL$" barrel "$FPDirL$"; third-person "$A.Class.Name$" muzzle "$G.TipL, 'UT2004VR');
+		if ( bDebugLog )
+			LogFPBones(FPGun);
+	}
+	if ( FPMeasured < 0 )
+		return false;
+	// the model's own frame: barrel Lx, up Lz (its +Z, the screen's up in 2D, square to the barrel)
+	Lx = FPDirL;
+	Lz = Normal(vect(0,0,1) - Lx * Lx.Z);
+	Ly = Lz cross Lx;
+	// the third-person barrel frame in the world, turned by the set's Turn
+	Cx = G.Xb.X * Xw + G.Xb.Y * Yw + G.Xb.Z * Zw;
+	Cy = G.Yb.X * Xw + G.Yb.Y * Yw + G.Yb.Z * Zw;
+	Cz = G.Zb.X * Xw + G.Zb.Y * Yw + G.Zb.Z * Zw;
+	GetAxes(FPGuns[i].Turn, Ax, Ay, Az);
+	Bx = Ax.X * Cx + Ax.Y * Cy + Ax.Z * Cz;
+	By = Ay.X * Cx + Ay.Y * Cy + Ay.Z * Cz;
+	Bz = Az.X * Cx + Az.Y * Cy + Az.Z * Cz;
+	// the actor's axes: its frame (Lx, Ly, Lz) onto (Bx, By, Bz)
+	Ax = Lx.X * Bx + Ly.X * By + Lz.X * Bz;
+	Ay = Lx.Y * Bx + Ly.Y * By + Lz.Y * Bz;
+	Az = Lx.Z * Bx + Ly.Z * By + Lz.Z * Bz;
+	S = W.default.DrawScale * FPGuns[i].Scale;
+	FPGun.SetDrawScale(S);
+	FPGun.SetRotation(OrthoRotation(Ax, Ay, Az));
+	TipW = A.Location + G.TipL.X * Xw + G.TipL.Y * Yw + G.TipL.Z * Zw;
+	Ofs = FPGuns[i].Offset;
+	FPGun.SetLocation(TipW + Ofs.X * Cx + Ofs.Y * Cy + Ofs.Z * Cz - S * (FPTipL.X * Ax + FPTipL.Y * Ay + FPTipL.Z * Az));
+	FPGun.bHidden = false;
+	return true;
 }
 
 // the recoil of the shots fired since the last tick (see RecoilKick): the gun (axes Xw, Yw, Zw, placed with its
@@ -4405,7 +4628,7 @@ state PlayerRocketing
 		{
 			UpdateLaser(false, vect(0,0,0), vect(1,0,0));
 			if ( GunModel != None )
-				GunModel.bHidden = true;
+				{ GunModel.bHidden = true; HideFPGun(); }
 			// controller mode: the right stick steers (UT reads the mouse's aTurn/aLookUp), the trigger detonates
 			if ( !bKeyboardMouse )
 			{
@@ -5689,6 +5912,8 @@ defaultproperties
 	ChairHistLife=60
 	ScopeStickZoom=0.6
 	RecoilScale=1.0
+	bFirstPersonModels=true
+	FPGuns(0)=(Weapon="RocketLauncher",Scale=0.4)
 	RecoilReturn=0.22
 	Recoils(0)=(Fire="ZoomSuperShockBeamFire",Back=8,Up=10)
 	Recoils(1)=(Fire="SuperShockBeamFire",Back=8,Up=10)
