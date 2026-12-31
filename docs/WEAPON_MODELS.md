@@ -14,7 +14,7 @@ hand.
 | Weapon | First-person model | Scale | Animations | Verdict |
 |---|---|---|---|---|
 | Shield Gun | `Weapons.ShieldGun_1st` | 0.4 | Idle Fire Charge PutDown Select | **Complete** |
-| Bio-Rifle | `Weapons.BioRifle_1st` | 1.0 | Idle Fire AltFire PutDown Select | **Complete** |
+| Bio-Rifle | `Weapons.BioRifle_1st` | 1.0 | Idle Fire AltFire PutDown Select | Partial: panels missing on the right side (seen in the headset) |
 | Link Gun | `NewWeapons2004.FatLinkGun` | 1.0 | Idle Fire AltFire PutDown Select | **Complete** |
 | Minigun | `Weapons.Minigun_1st` | 0.4 | Idle Fire FireLoop PutDown Select (+ barrels spun by code) | **Complete** |
 | Rocket Launcher | `Weapons.RocketLauncher_1st` | 1.0 | Idle Fire AltFire Pickup PutDown (+ barrel turned by code) | **Complete** |
@@ -32,8 +32,8 @@ hand.
 
 ## In use
 
-The six complete models are held in the hand (`bFirstPersonModels`, the `FPGuns` list in
-[the configuration](CONFIGURATION.md)): Rocket Launcher, Minigun, Link Gun, Bio-Rifle, Shield Gun and Ion Painter.
+The five complete models are held in the hand (`bFirstPersonModels`, the `FPGuns` list in
+[the configuration](CONFIGURATION.md)): Rocket Launcher, Minigun, Link Gun, Shield Gun and Ion Painter.
 A copy of the first-person model plays the weapon's own animations (the raise and lower of a weapon switch
 excepted) and the bones the game turns from code (the rocket barrel, the minigun's barrels and gear). It lies over
 the hidden third-person model: its muzzle bone (`tip`, the Minigun's `Flash`, the Shield Gun's and Painter's

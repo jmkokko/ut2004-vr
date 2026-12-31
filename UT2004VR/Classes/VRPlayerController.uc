@@ -2549,14 +2549,16 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 		R.Roll = Minigun(W).GearOffset + R.Roll * Minigun(W).GearRatio;
 		FPGun.SetBoneRotation('Bone gear', R, 0, Minigun(W).Blend);
 	}
-	// measure the muzzle and barrel once it has been posed for a moment (unrotated, scale 1, hidden meanwhile)
+	// measure the muzzle and barrel once it has been posed for a moment (unrotated, scale 1)
 	if ( FPMeasured == 0 )
 	{
 		FPGun.SetDrawScale(1);
 		FPGun.SetRotation(rot(0,0,0));
 		FPGun.SetLocation(A.Location);
-		if ( Level.TimeSeconds - FPSince < 0.4 )
-			return false;
+		FPGun.bHidden = true;
+		// (meanwhile neither model is drawn: the third-person one would flash up first)
+		if ( Level.TimeSeconds - FPSince < 0.1 )
+			return true;
 		if ( FPGuns[i].MuzzleBone == '' )
 			Tip = FPGun.GetBoneCoords('tip');
 		else
@@ -5977,9 +5979,8 @@ defaultproperties
 	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,BackBone="Bone_Barrel")
 	FPGuns(1)=(Weapon="Minigun",Scale=1.0,MuzzleBone="Flash")
 	FPGuns(2)=(Weapon="LinkGun",Scale=1.0)
-	FPGuns(3)=(Weapon="BioRifle",Scale=1.0)
-	FPGuns(4)=(Weapon="ShieldGun",Scale=1.0,MuzzleBone="Bone_Flash")
-	FPGuns(5)=(Weapon="Painter",Scale=1.0,MuzzleBone="Bone_Flash")
+	FPGuns(3)=(Weapon="ShieldGun",Scale=1.0,MuzzleBone="Bone_Flash")
+	FPGuns(4)=(Weapon="Painter",Scale=1.0,MuzzleBone="Bone_Flash")
 	RecoilReturn=0.22
 	Recoils(0)=(Fire="ZoomSuperShockBeamFire",Back=8,Up=10)
 	Recoils(1)=(Fire="SuperShockBeamFire",Back=8,Up=10)
