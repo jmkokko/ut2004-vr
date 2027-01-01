@@ -234,6 +234,15 @@ struct FPMeasure
 };
 var array<FPMeasure> FPMeasures;    // the measurements, kept per weapon class
 var float  NextFPLog, NextShieldLog;
+// dual Assault Rifles (a second one picked up: AssaultRifle.bDualMode): the second gun in your other hand (keyboard
+// mode: mirrored on the other side), and shots alternate between the two, each from its own muzzle along its own aim
+var VRMeshView DualGun;
+var bool   bDualShown;          // this tick: the second gun is placed, DualTarget/DualRot are valid
+var vector DualTarget, DualTargetPawnLoc;
+var rotator DualRot;
+var float  DualNFT;             // primary fire's NextFireTime, to see each shot
+var AssaultRifle DualWeapon;
+var xEmitter DualFlash;         // its muzzle flash (UT flashes both guns on every shot: AssaultAttachment.TwinGun)
 var config float ShieldEffectScale; // the Shield Gun's charging sparks and impact ring, times their size in the world
 var xEmitter ScaledCharge, ScaledRing;
 var int    FPMeasured;          // 0 = not yet, 1 = measured, -1 = no usable bones
@@ -374,6 +383,10 @@ function Destroyed()
 	local int i;
 	if ( FPGun != None )
 		FPGun.Destroy();
+	if ( DualFlash != None )
+		DualFlash.Destroy();
+	if ( DualGun != None )
+		DualGun.Destroy();
 	for ( i = 0; i < 2; i++ )
 		if ( EyeTex[i] != None )
 		{
@@ -1661,11 +1674,17 @@ simulated function bool GunActive()
 
 simulated function rotator GunRot()
 {
+	return HandAimRot(1);
+}
+
+// a controller's aim: its pose, pitched by GunPitchOffset (1: the gun hand, 0: the other one)
+simulated function rotator HandAimRot(int H)
+{
 	local rotator R;
 	local vector X, Y, Z, X2, Z2;
 	local float A;
 
-	R = FrameRot(HandF[1] >> PlayRot(), HandU[1] >> PlayRot());
+	R = FrameRot(HandF[H] >> PlayRot(), HandU[H] >> PlayRot());
 	if ( GunPitchOffset == 0 )
 		return R;
 	// pitch about the controller's own right axis (positive = barrel up)
@@ -1898,6 +1917,12 @@ simulated function bool GetMuzzle(out vector Muzzle)
 {
 	if ( !GunActive() )
 		return false;
+	// dual Assault Rifles: the off-hand gun's turn
+	if ( DualFiresNow() )
+	{
+		Muzzle = DualTarget + (Pawn.Location - DualTargetPawnLoc);
+		return true;
+	}
 	// the muzzle as last placed, moved on with the pawn since: weapons and the Link beam ask during their own Tick,
 	// after the pawn moved this frame but before the gun is placed again for the eyes (the beam trailed the gun
 	// by a frame of movement, ~10 uu while strafing)
@@ -2339,6 +2364,8 @@ function UpdateGun()
 		A.SetRotation(OrthoRotation(Xw, Yw, Zw));
 		A.SetLocation(HandW - (HandleL.X * Xw + HandleL.Y * Yw + HandleL.Z * Zw));
 		ApplyRecoil(W, A, HandW, X, Z, Xw, Yw, Zw);
+		if ( AssaultRifle(W) != None && AssaultRifle(W).bDualMode )
+			UpdateDualGun(AssaultRifle(W), A, G, O);
 	}
 	if ( !bTPGun && !(bKeyboardMouse && GunHand() == 2) && UpdateFPGun(W, A, G, Xw, Yw, Zw) )
 	{
@@ -2351,8 +2378,8 @@ function UpdateGun()
 		else
 			A.bHidden = true;
 	}
-	else
-		HideFPGun();
+	else if ( FPGun != None )
+		FPGun.bHidden = true;
 	TipW = A.Location + G.TipL.X * Xw + G.TipL.Y * Yw + G.TipL.Z * Zw;
 	// Weapon Hand "Hidden" (keyboard mode): no gun in view; the shots still leave from where it would be, the middle
 	if ( bKeyboardMouse && GunHand() == 2 && !bTPGun )
@@ -2567,10 +2594,125 @@ function PlaceMinigunEffects(Minigun W, Actor A, vector TipW)
 	}
 }
 
+// dual Assault Rifles: does the next shot leave from the off-hand gun? (the rifle's own bFireLeft: its grenade
+// alt-fire flips it before each grenade; UpdateDualGun flips it after each primary shot)
+simulated function bool DualFiresNow()
+{
+	return bDualShown && Pawn != None && AssaultRifle(Pawn.Weapon) != None && AssaultRifle(Pawn.Weapon).bDualMode
+		&& AssaultRifle(Pawn.Weapon).bFireLeft;
+}
+
+// the second Assault Rifle: the third-person model A (calibration G, grip offset O) again, in the other hand
+function UpdateDualGun(AssaultRifle W, Actor A, GunCal G, vector O)
+{
+	local vector X, Y, Z, Xw, Yw, Zw, HandW, HandleL, Dir, L;
+	local rotator R;
+	local WeaponFire F;
+	local float Amt, Ca, Sa, cx, cz;
+
+	if ( DualGun == None )
+		DualGun = Spawn(class'VRMeshView', self);
+	if ( DualGun == None )
+		return;
+	if ( DualGun.Mesh != A.Mesh )
+		DualGun.LinkMesh(A.Mesh);
+	DualGun.Skins = A.Skins;
+	if ( DualGun.DrawScale != A.DrawScale )
+		DualGun.SetDrawScale(A.DrawScale);
+	if ( bKeyboardMouse )
+	{
+		// mirrored to the other side of the chest (Weapon Hand centre: the second one on the left), same aim
+		R = CleanAim(Rotation);
+		GetAxes(R, X, Y, Z);
+		if ( GunSide() == 0 )
+			HandW = GunTip() - KBMGunOffset.Y * Y;
+		else
+			HandW = GunTip() - 2 * KBMGunOffset.Y * GunSide() * Y;
+		HandW += GunOffset.X * X - SideOfs(GunOffset).Y * Y + GunOffset.Z * Z;
+	}
+	else
+	{
+		// the other controller, aimed like the gun hand (hand 0: the proxy puts the gun hand at 1 either way)
+		R = HandAimRot(0);
+		GetAxes(R, X, Y, Z);
+		GetHandWorld(0, HandW, Dir);
+		HandW += GunOffset.X * X - SideOfs(GunOffset).Y * Y + GunOffset.Z * Z;
+	}
+	Xw = G.Xb.X * X + G.Yb.X * Y + G.Zb.X * Z;
+	Yw = G.Xb.Y * X + G.Yb.Y * Y + G.Zb.Y * Z;
+	Zw = G.Xb.Z * X + G.Yb.Z * Y + G.Zb.Z * Z;
+	HandleL = G.GripL - (O.X * G.Xb + O.Y * G.Yb + O.Z * G.Zb);
+	L = -(HandleL.X * Xw + HandleL.Y * Yw + HandleL.Z * Zw);
+	// the same kick as the gun hand's (the shots alternate quickly), about its own handle
+	Amt = RecoilShown * RecoilScale;
+	if ( RecoilScale > 0 && Amt >= 0.001 )
+	{
+		Ca = Cos(RecoilUp * Amt * 0.0174533);
+		Sa = Sin(RecoilUp * Amt * 0.0174533);
+		cx = L dot X; cz = L dot Z;
+		L += (cx * (Ca - 1) - cz * Sa) * X + (cx * Sa + cz * (Ca - 1)) * Z;
+		cx = Xw dot X; cz = Xw dot Z;
+		Xw += (cx * (Ca - 1) - cz * Sa) * X + (cx * Sa + cz * (Ca - 1)) * Z;
+		cx = Yw dot X; cz = Yw dot Z;
+		Yw += (cx * (Ca - 1) - cz * Sa) * X + (cx * Sa + cz * (Ca - 1)) * Z;
+		cx = Zw dot X; cz = Zw dot Z;
+		Zw += (cx * (Ca - 1) - cz * Sa) * X + (cx * Sa + cz * (Ca - 1)) * Z;
+		L -= X * (RecoilBack * Amt * UUPerMeter / 100);
+	}
+	DualGun.SetRotation(OrthoRotation(Xw, Yw, Zw));
+	DualGun.SetLocation(HandW + L);
+	DualGun.bHidden = A.bHidden;
+	DualTarget = DualGun.Location + G.TipL.X * Xw + G.TipL.Y * Yw + G.TipL.Z * Zw;
+	DualTargetPawnLoc = Pawn.Location;
+	DualRot = R;
+	bDualShown = true;
+	// after each primary shot the other gun fires the next
+	F = W.GetFireMode(0);
+	if ( W != DualWeapon )
+	{
+		DualWeapon = W;
+		DualNFT = F.NextFireTime;
+	}
+	if ( F.NextFireTime > DualNFT + 0.001 && F.NextFireTime > Level.TimeSeconds + F.PreFireTime + 0.0005 )
+	{
+		W.bFireLeft = !W.bFireLeft;
+		if ( DualFlash == None && AssaultAttachment(A) != None && AssaultAttachment(A).mMuzFlashClass != None )
+		{
+			DualFlash = Spawn(AssaultAttachment(A).mMuzFlashClass, self);
+			if ( DualFlash != None )
+				DualGun.AttachToBone(DualFlash, 'tip');
+		}
+		if ( DualFlash != None )
+			DualFlash.mStartParticles++;
+		if ( bDebugLog )
+			Log("UT2004VR: dual shot, next from the "$Eval(W.bFireLeft, "off hand", "gun hand")$" muzzle "$((DualTarget - GunTarget) << Rotation)$" from the other", 'UT2004VR');
+	}
+	DualNFT = F.NextFireTime;
+}
+
+// debug: turn the held Assault Rifle into dual ones, as picking up a second one does (AssaultRifle.HandlePickupQuery)
+exec function VRDualAR()
+{
+	local AssaultRifle W;
+	if ( Pawn == None || Level.NetMode != NM_Standalone )
+		return;
+	W = AssaultRifle(Pawn.Weapon);
+	if ( W == None || W.bDualMode )
+		return;
+	W.bDualMode = true;
+	W.GetFireMode(0).FireRate = W.GetFireMode(0).default.FireRate * 0.55;
+	W.GetFireMode(0).Spread = W.GetFireMode(0).default.Spread * 1.5;
+	Log("UT2004VR: dual Assault Rifles", 'UT2004VR');
+}
+
 function HideFPGun()
 {
 	if ( FPGun != None )
 		FPGun.bHidden = true;
+	// (and the second Assault Rifle: everywhere the held gun goes away, it does too)
+	if ( DualGun != None )
+		DualGun.bHidden = true;
+	bDualShown = false;
 }
 
 function int FindFPGun(Weapon W)
@@ -3405,7 +3547,11 @@ function HoldShield(Actor E, vector TipW, vector X)
 function rotator AdjustAim(FireProperties FiredAmmunition, vector projStart, int aimerror)
 {
 	if ( GunActive() )
+	{
+		if ( DualFiresNow() )
+			return DualRot;
 		return Rotation;
+	}
 	return Super.AdjustAim(FiredAmmunition, projStart, aimerror);
 }
 

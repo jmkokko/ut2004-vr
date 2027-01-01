@@ -1616,7 +1616,10 @@ static void AfterPresent(UINT bbW, UINT bbH)
 			for (int r = 0; r < 3; r++) { g_renderPose.m[r][0] = Rr[r]; g_renderPose.m[r][1] = U[r]; g_renderPose.m[r][2] = -F[r]; }
 			g_renderPose.m[0][3] = p.y; g_renderPose.m[1][3] = p.z; g_renderPose.m[2][3] = -p.x;
 		}
-		Send("L 0 0 0 0 1 0 0 0 0 1");
+		// MockDemo=f/g: the left hand held out too, mirroring the right (dual Assault Rifles); else untracked
+		if (g_mockGunQuiet && g_mockPhoto) Send("L 1 0.40 -0.17 1.40 0.9950 0.0700 0.0700 -0.0700 0.0000 0.9975");
+		else if (g_mockGunQuiet) Send("L 1 0.35 -0.18 1.30 0.9811 -0.1730 -0.0872 0.0858 -0.0151 0.9962");
+		else Send("L 0 0 0 0 1 0 0 0 0 1");
 		if (g_mockCrouch)
 		{
 			unsigned f8 = g_frames;

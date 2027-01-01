@@ -159,10 +159,12 @@ Every setting is listed in [the configuration reference](docs/CONFIGURATION.md).
 <summary><b>Weapons, laser and recoil</b></summary>
 
 Each gun is the weapon's full model, held by its handle. The Rocket Launcher, Minigun, Link Gun, Shield Gun and Ion
-Painter use their animated first-person models (the others' first-person models have missing sides, see
-[the weapon model notes](docs/WEAPON_MODELS.md)); `bFirstPersonModels=False` goes back to the plain models. A faint
-red laser runs from the muzzle to what you're aiming at; it hides while you fire. Shots kick the gun back and up, then it settles. Turn any of these down in
-[the configuration](docs/CONFIGURATION.md#weapons-laser-and-recoil); `bWeapons=False` is a walk-only mode.
+Painter use their animated first-person models (the others' first-person models have missing sides, see [the weapon
+model notes](docs/WEAPON_MODELS.md)); `bFirstPersonModels=False` goes back to the plain models. A faint red laser
+runs from the muzzle to what you're aiming at; it hides while you fire. Pick up a second Assault Rifle and it goes
+in your other hand: the shots alternate between the two, each along its own hand's aim (keyboard mode: one on each
+side). Shots kick the gun back and up, then it settles. Turn any of these down in [the
+configuration](docs/CONFIGURATION.md#weapons-laser-and-recoil); `bWeapons=False` is a walk-only mode.
 </details>
 
 <details>
