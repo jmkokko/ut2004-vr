@@ -1446,7 +1446,7 @@ static void SubmitFrame(IDirect3DDevice9* dev)
 	if (!g_hmd) return;
 	double ts = Now();
 
-	// square target, square pixels: tangent x maps to u = (x/h + 1)/2, same for y
+	// square target, square pixels: tangent x maps to u = (x/h + 1)/2; y (up) to v = (1 - y/h)/2
 	const float PI = 3.14159265f;
 	float h = tanf(g_fov * 0.5f * PI / 180.0f);
 	for (int e = 0; e < 2; e++)
@@ -1454,8 +1454,11 @@ static void SubmitFrame(IDirect3DDevice9* dev)
 		vr::VRTextureBounds_t bounds;
 		bounds.uMin = (g_tan[e][0] / h + 1) * 0.5f;
 		bounds.uMax = (g_tan[e][1] / h + 1) * 0.5f;
-		bounds.vMin = (g_tan[e][2] / h + 1) * 0.5f;
-		bounds.vMax = (g_tan[e][3] / h + 1) * 0.5f;
+		// GetProjectionRaw's "bottom" is the upward edge and its "top" the downward one (OpenVR builds its projection
+		// with bottom at NDC y = +1), while v runs down the image: tangent y maps to v = (1 - y/h)/2. Headsets with a
+		// lopsided vertical field of view (Quest 3) warped with the two swapped. Fix by Rezusty (issue #1).
+		bounds.vMin = (1.0f - g_tan[e][3] / h) * 0.5f;
+		bounds.vMax = (1.0f - g_tan[e][2] / h) * 0.5f;
 		vr::VRTextureWithPose_t tex = {};
 		tex.handle = submitTex[e];
 		tex.eType = vr::TextureType_DirectX;
