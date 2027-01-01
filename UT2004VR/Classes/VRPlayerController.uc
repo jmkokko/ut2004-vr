@@ -2543,8 +2543,9 @@ function PlaceMinigunEffects(Minigun W, Actor A, vector TipW)
 	{
 		W.DetachFromBone(E);
 		E.SetBase(None);
-		// the casings are sized for the 2D view, where they fly past the camera: at the held gun they looked oversized
-		E.SetDrawScale(E.default.DrawScale * 0.5);
+		// keep the 2D view's casing-to-gun proportion: there the gun is drawn at DisplayFOV 60 (looking 1.73x its
+		// DrawScale 0.4 next to the world's 90) and the casings at 0.05; the held gun is ~0.45, so 0.05 * 0.45 / 0.69
+		E.SetDrawScale(E.default.DrawScale * 0.65);
 	}
 	Held = A;
 	if ( FPGun != None && !FPGun.bHidden && FPGunClass == W.Class )
