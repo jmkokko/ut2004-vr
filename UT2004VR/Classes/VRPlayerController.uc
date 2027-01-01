@@ -2371,6 +2371,8 @@ function UpdateGun()
 	}
 	if ( ShieldGun(W) != None )
 		PlaceShieldEffects(W, TipW);
+	else if ( Minigun(W) != None )
+		PlaceMinigunEffects(Minigun(W), A, TipW);
 	GunTarget = TipW;
 	GunTargetPawnLoc = Pawn.Location;
 	GunHandW = HandW;
@@ -2509,6 +2511,58 @@ function PlaceShieldEffects(Weapon W, vector TipW)
 			F.FlashEmitter.SetOwner(Pawn);
 		F.FlashEmitter.SetLocation(TipW);
 		F.FlashEmitter.SetRotation(Rotation);
+	}
+}
+
+// The Minigun's first-person effects: its shell ejector hangs from the 2D weapon's 'shell' bone (in VR that
+// weapon is kept tiny at the muzzle), so put it on the held model's 'shell' bone; and the muzzle smoke that drifts
+// from the barrels when firing stops is owner-only but spawned without an owner, placed only by the 2D view.
+function PlaceMinigunEffects(Minigun W, Actor A, vector TipW)
+{
+	local int m;
+	local WeaponFire F;
+	local xEmitter E;
+	local coords C;
+	local Actor Held;
+
+	for ( m = 0; m < 2; m++ )
+	{
+		F = W.GetFireMode(m);
+		if ( F == None || F.SmokeEmitter == None )
+			continue;
+		if ( F.SmokeEmitter.Owner != Pawn )
+			F.SmokeEmitter.SetOwner(Pawn);
+		F.SmokeEmitter.bHidden = false;   // (hidden: the 2D view draws it with Canvas.DrawActor)
+		F.SmokeEmitter.SetLocation(TipW);
+		F.SmokeEmitter.SetRotation(Rotation);
+	}
+	E = W.ShellCaseEmitter;
+	if ( E == None )
+		return;
+	if ( E.Base != None )
+	{
+		W.DetachFromBone(E);
+		E.SetBase(None);
+		// the casings are sized for the 2D view, where they fly past the camera: at the held gun they looked oversized
+		E.SetDrawScale(E.default.DrawScale * 0.5);
+	}
+	Held = A;
+	if ( FPGun != None && !FPGun.bHidden && FPGunClass == W.Class )
+		Held = FPGun;
+	C = Held.GetBoneCoords('shell');
+	if ( VSize(C.Origin - Held.Location) < 0.01 )
+	{
+		// no such bone: by the hand
+		E.SetLocation(GunHandW);
+		E.SetRotation(Rotation);
+		return;
+	}
+	E.SetLocation(C.Origin);
+	E.SetRotation(OrthoRotation(Normal(C.XAxis), Normal(C.YAxis), Normal(C.ZAxis)));
+	if ( bDebugLog && Level.TimeSeconds > NextShieldLog )
+	{
+		NextShieldLog = Level.TimeSeconds + 1.0;
+		Log("UT2004VR: minigun shells at "$((C.Origin - GunHandW) << Rotation)$" from the hand (aim axes), out along "$(Normal(C.XAxis) << Rotation)$" on "$Held, 'UT2004VR');
 	}
 }
 
