@@ -17,7 +17,8 @@ deathmatch with motion controllers, keyboard and mouse mode, and Assault on foot
 ## Features
 
 - **The gun is in your hand.** Point the controller to aim; shots, beams and projectiles leave the muzzle. An
-  aiming laser, recoil, and no aim assist.
+  aiming laser, recoil, and no aim assist. Five guns are fully animated: the minigun's barrels spin, the rocket
+  launcher's drum turns and loads.
 - **True stereo, head-tracked.** Both eyes are rendered by the game at your head position; walk around your room
   with collision, or play seated.
 - **Smooth locomotion, snap or smooth turn, teleport**, and a comfort vignette.
@@ -157,8 +158,10 @@ Every setting is listed in [the configuration reference](docs/CONFIGURATION.md).
 <details>
 <summary><b>Weapons, laser and recoil</b></summary>
 
-Each gun is the weapon's full model, held by its handle. A faint red laser runs from the muzzle to what you're
-aiming at; it hides while you fire. Shots kick the gun back and up, then it settles. Turn any of these down in
+Each gun is the weapon's full model, held by its handle. The Rocket Launcher, Minigun, Link Gun, Shield Gun and Ion
+Painter use their animated first-person models (the others' first-person models have missing sides, see
+[the weapon model notes](docs/WEAPON_MODELS.md)); `bFirstPersonModels=False` goes back to the plain models. A faint
+red laser runs from the muzzle to what you're aiming at; it hides while you fire. Shots kick the gun back and up, then it settles. Turn any of these down in
 [the configuration](docs/CONFIGURATION.md#weapons-laser-and-recoil); `bWeapons=False` is a walk-only mode.
 </details>
 
