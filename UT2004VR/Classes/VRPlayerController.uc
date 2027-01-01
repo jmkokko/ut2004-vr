@@ -2777,6 +2777,10 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 			FPGun.AnimBlendParams(2, 1.0, 0.0, 0.0, 'bone_feed');
 		}
 	}
+	// lit as the third-person model it stands in for (VRMeshView's own AmbientGlow made it brighter)
+	FPGun.AmbientGlow = A.AmbientGlow;
+	FPGun.bUnlit = A.bUnlit;
+	FPGun.ScaleGlow = A.ScaleGlow;
 	// the weapon's animations on every channel (the raise and lower of a weapon switch excepted: the hand does those)
 	for ( ch = 0; ch < 3; ch++ )
 	{
