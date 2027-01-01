@@ -162,8 +162,8 @@ var config float LaserBrightness;   // 0..1 (additive, so this is its translucen
 var config float LaserWidth;        // the laser beam's width (uu)
 var config float LaserFadeIn;       // seconds to fade back in after firing stops (hidden while firing)
 var float LaserLastFire;
-var VRLaser Laser;
-var VRArcDot LaserDot;     // where shots start, uu in front of the controller tip
+var VRLaser Laser, DualLaser;
+var VRArcDot LaserDot, DualLaserDot;     // where shots start, uu in front of the controller tip
 var bool  bBtnFire, bBtnAlt, bBtnNext, bBtnPrev, bBtnDodge, bOldDodge, bBtnScores, bOldScores;
 var config bool bVROriginalHud;     // the headset shows the game type's own HUD (captured), not the drawn VR HUD items
 var config float OriginalHudScale;  // ... that HUD's width, relative to the VR HUD's (its corners at +-0.62 x HudSpread)
@@ -387,6 +387,10 @@ function Destroyed()
 		DualFlash.Destroy();
 	if ( DualGun != None )
 		DualGun.Destroy();
+	if ( DualLaser != None )
+		DualLaser.Destroy();
+	if ( DualLaserDot != None )
+		DualLaserDot.Destroy();
 	for ( i = 0; i < 2; i++ )
 		if ( EyeTex[i] != None )
 		{
@@ -2617,6 +2621,10 @@ function UpdateDualGun(AssaultRifle W, Actor A, GunCal G, vector O)
 	if ( DualGun.Mesh != A.Mesh )
 		DualGun.LinkMesh(A.Mesh);
 	DualGun.Skins = A.Skins;
+	// lit as the held gun is (VRMeshView's own AmbientGlow made it much brighter)
+	DualGun.AmbientGlow = A.AmbientGlow;
+	DualGun.bUnlit = A.bUnlit;
+	DualGun.ScaleGlow = A.ScaleGlow;
 	if ( DualGun.DrawScale != A.DrawScale )
 		DualGun.SetDrawScale(A.DrawScale);
 	if ( bKeyboardMouse )
@@ -2946,6 +2954,16 @@ function ApplyRecoil(Weapon W, Actor A, vector HandW, vector X, vector Z, out ve
 }
 
 function UpdateLaser(bool bShow, vector Start, vector Dir, optional bool bHasEnd, optional vector ForcedEnd, optional bool bForcedHit)
+{
+	DrawLaser(Laser, LaserDot, bShow, Start, Dir, bHasEnd, ForcedEnd, bForcedHit);
+	// dual Assault Rifles: the off-hand gun's own laser, along its own aim (placed by UpdateDualGun earlier this tick)
+	if ( bShow && !bHasEnd && bDualShown )
+		DrawLaser(DualLaser, DualLaserDot, true, DualTarget, vector(DualRot));
+	else
+		DrawLaser(DualLaser, DualLaserDot, false, Start, Dir);
+}
+
+function DrawLaser(out VRLaser Laser, out VRArcDot LaserDot, bool bShow, vector Start, vector Dir, optional bool bHasEnd, optional vector ForcedEnd, optional bool bForcedHit)
 {
 	local vector HitLoc, HitNorm, End;
 	local Actor HitActor;
