@@ -233,7 +233,7 @@ struct FPMeasure
 	var int    State;
 };
 var array<FPMeasure> FPMeasures;    // the measurements, kept per weapon class
-var float  NextFPLog;
+var float  NextFPLog, NextShieldLog;
 var int    FPMeasured;          // 0 = not yet, 1 = measured, -1 = no usable bones
 var float  FPSince;             // when it was linked
 var bool   bFPGunCompare;       // debug: keep the third-person model drawn too, to line the two up ...
@@ -2367,6 +2367,8 @@ function UpdateGun()
 			Log("UT2004VR: behind-view gun "$A.Class.Name$" base "$A.Base$" bone "$A.AttachmentBone$" muzzle "$((TipW - Pawn.Location) << Pawn.Rotation)$" (pawn axes) tip bone "$((TipC.Origin - Pawn.Location) << Pawn.Rotation), 'UT2004VR');
 		}
 	}
+	if ( ShieldGun(W) != None )
+		PlaceShieldEffects(W, TipW);
 	GunTarget = TipW;
 	GunTargetPawnLoc = Pawn.Location;
 	GunHandW = HandW;
@@ -2459,6 +2461,35 @@ exec function VRFPGunSet(string S)
 		FPGuns[i].Turn.Roll = int(float(P[6]) * 65536.0 / 360.0);
 	}
 	Log("UT2004VR: first-person model set "$FPGuns[i].Weapon$" scale "$FPGuns[i].Scale$" offset "$FPGuns[i].Offset$" turn "$FPGuns[i].Turn, 'UT2004VR');
+}
+
+// The Shield Gun's charging sparks and its impact ring are first-person effects: ShieldFire.DrawMuzzleFlash moves
+// them to the 2D gun's muzzle only while drawing the 2D weapon view, which VR doesn't use. Keep them at the muzzle.
+function PlaceShieldEffects(Weapon W, vector TipW)
+{
+	local ShieldFire F;
+	F = ShieldFire(W.GetFireMode(0));
+	if ( F == None )
+		return;
+	// both are spawned without an owner and are owner-only (bOnlyOwnerSee): in the world nobody would see them
+	if ( F.ChargingEmitter != None )
+	{
+		if ( F.ChargingEmitter.Owner != Pawn )
+			F.ChargingEmitter.SetOwner(Pawn);
+		F.ChargingEmitter.SetLocation(TipW);
+	}
+	if ( bDebugLog && Level.TimeSeconds > NextShieldLog && F.ChargingEmitter != None && F.HoldTime > 0 )
+	{
+		NextShieldLog = Level.TimeSeconds + 0.3;
+		Log("UT2004VR: shield charge hold "$F.HoldTime$" waiting "$F.bNowWaiting$" emitter hidden "$F.ChargingEmitter.bHidden$" pause "$F.ChargingEmitter.mRegenPause$" particles "$F.ChargingEmitter.mNumActivePcl$" at "$VSize(F.ChargingEmitter.Location - TipW)$" owner "$F.ChargingEmitter.Owner$" style "$F.ChargingEmitter.Style$" drawtype "$F.ChargingEmitter.DrawType, 'UT2004VR');
+	}
+	if ( F.FlashEmitter != None )
+	{
+		if ( F.FlashEmitter.Owner != Pawn )
+			F.FlashEmitter.SetOwner(Pawn);
+		F.FlashEmitter.SetLocation(TipW);
+		F.FlashEmitter.SetRotation(Rotation);
+	}
 }
 
 function HideFPGun()
@@ -5976,11 +6007,11 @@ defaultproperties
 	ScopeStickZoom=0.6
 	RecoilScale=1.0
 	bFirstPersonModels=true
-	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,Offset=(Y=-1.0,Z=-1.0),BackBone="Bone_Barrel")
-	FPGuns(1)=(Weapon="Minigun",Scale=1.0,Offset=(Z=-1.5),MuzzleBone="Flash")
-	FPGuns(2)=(Weapon="LinkGun",Scale=1.0,Offset=(Y=-1.0,Z=-1.0))
-	FPGuns(3)=(Weapon="ShieldGun",Scale=1.0,MuzzleBone="Bone_Flash")
-	FPGuns(4)=(Weapon="Painter",Scale=1.0,MuzzleBone="Bone_Flash")
+	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,Offset=(Y=-1.0,Z=-3.0),BackBone="Bone_Barrel")
+	FPGuns(1)=(Weapon="Minigun",Scale=1.0,Offset=(X=1.0,Z=-4.0),MuzzleBone="Flash")
+	FPGuns(2)=(Weapon="LinkGun",Scale=1.0,Offset=(X=-2.0,Y=-1.0))
+	FPGuns(3)=(Weapon="ShieldGun",Scale=1.0,Offset=(Z=1.0),MuzzleBone="Bone_Flash")
+	FPGuns(4)=(Weapon="Painter",Scale=1.0,Offset=(X=-5.0,Z=3.0),MuzzleBone="Bone_Flash")
 	RecoilReturn=0.22
 	Recoils(0)=(Fire="ZoomSuperShockBeamFire",Back=8,Up=10)
 	Recoils(1)=(Fire="SuperShockBeamFire",Back=8,Up=10)
