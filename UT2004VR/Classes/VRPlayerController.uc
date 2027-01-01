@@ -2582,7 +2582,7 @@ function bool UpdateFPGun(Weapon W, Actor A, GunCal G, vector Xw, vector Yw, vec
 		}
 		FPMeasured = 1;
 		KeepFPMeasure(W.Class);
-		Log("UT2004VR: first-person model "$W.Mesh$" muzzle "$FPTipL$" barrel "$FPDirL$" radius "$FPRad$"; third-person "$A.Class.Name$" muzzle "$G.TipL$" radius "$G.Rad$": scale "$(G.Rad / FPRad * FPGuns[i].Scale), 'UT2004VR');
+		Log("UT2004VR: first-person model "$W.Mesh$" muzzle "$FPTipL$" barrel "$FPDirL$" radius "$FPRad$"; third-person "$A.Class.Name$" muzzle "$G.TipL$" radius "$G.Rad$": scale "$(G.Rad / FPRad * FPGuns[i].Scale)$" offset "$FPGuns[i].Offset, 'UT2004VR');
 		if ( bDebugLog )
 			LogFPBones(FPGun);
 	}
@@ -5976,9 +5976,9 @@ defaultproperties
 	ScopeStickZoom=0.6
 	RecoilScale=1.0
 	bFirstPersonModels=true
-	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,BackBone="Bone_Barrel")
-	FPGuns(1)=(Weapon="Minigun",Scale=1.0,MuzzleBone="Flash")
-	FPGuns(2)=(Weapon="LinkGun",Scale=1.0)
+	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,Offset=(Y=-1.0,Z=-1.0),BackBone="Bone_Barrel")
+	FPGuns(1)=(Weapon="Minigun",Scale=1.0,Offset=(Z=-1.5),MuzzleBone="Flash")
+	FPGuns(2)=(Weapon="LinkGun",Scale=1.0,Offset=(Y=-1.0,Z=-1.0))
 	FPGuns(3)=(Weapon="ShieldGun",Scale=1.0,MuzzleBone="Bone_Flash")
 	FPGuns(4)=(Weapon="Painter",Scale=1.0,MuzzleBone="Bone_Flash")
 	RecoilReturn=0.22
