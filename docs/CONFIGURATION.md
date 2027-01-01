@@ -183,6 +183,7 @@ Change a setting while the game is closed, or from the console with
 |---|---|---|
 | `bFirstPersonModels` | `true` | hold the listed weapons' animated first-person models |
 | `FPGuns` | `(list)` | which weapons: Weapon (class name), Scale, Offset (uu), Turn |
+| `ShieldEffectScale` | `2.5` | the Shield Gun's charging sparks and impact ring, times their size in the world |
 
 ## Saved tuning (`[UT2004VR.VRTuning]`)
 

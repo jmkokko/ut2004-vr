@@ -234,6 +234,8 @@ struct FPMeasure
 };
 var array<FPMeasure> FPMeasures;    // the measurements, kept per weapon class
 var float  NextFPLog, NextShieldLog;
+var config float ShieldEffectScale; // the Shield Gun's charging sparks and impact ring, times their size in the world
+var xEmitter ScaledCharge, ScaledRing;
 var int    FPMeasured;          // 0 = not yet, 1 = measured, -1 = no usable bones
 var float  FPSince;             // when it was linked
 var bool   bFPGunCompare;       // debug: keep the third-person model drawn too, to line the two up ...
@@ -2472,6 +2474,24 @@ function PlaceShieldEffects(Weapon W, vector TipW)
 	if ( F == None )
 		return;
 	// both are spawned without an owner and are owner-only (bOnlyOwnerSee): in the world nobody would see them
+	// and the 2D view draws them much larger than they come out in the world: scale them up once
+	if ( F.ChargingEmitter != None && F.ChargingEmitter != ScaledCharge )
+	{
+		ScaledCharge = F.ChargingEmitter;
+		ScaledCharge.mPosDev = ScaledCharge.default.mPosDev * ShieldEffectScale;
+		ScaledCharge.mSpawnVecB = ScaledCharge.default.mSpawnVecB * ShieldEffectScale;
+		ScaledCharge.mSizeRange[0] = ScaledCharge.default.mSizeRange[0] * ShieldEffectScale;
+		ScaledCharge.mSizeRange[1] = ScaledCharge.default.mSizeRange[1] * ShieldEffectScale;
+	}
+	if ( F.FlashEmitter != None && F.FlashEmitter != ScaledRing )
+	{
+		ScaledRing = F.FlashEmitter;
+		ScaledRing.mSizeRange[0] = ScaledRing.default.mSizeRange[0] * ShieldEffectScale;
+		ScaledRing.mSizeRange[1] = ScaledRing.default.mSizeRange[1] * ShieldEffectScale;
+		ScaledRing.mGrowthRate = ScaledRing.default.mGrowthRate * ShieldEffectScale;
+		ScaledRing.mSpeedRange[0] = ScaledRing.default.mSpeedRange[0] * ShieldEffectScale;
+		ScaledRing.mSpeedRange[1] = ScaledRing.default.mSpeedRange[1] * ShieldEffectScale;
+	}
 	if ( F.ChargingEmitter != None )
 	{
 		if ( F.ChargingEmitter.Owner != Pawn )
@@ -6007,6 +6027,7 @@ defaultproperties
 	ScopeStickZoom=0.6
 	RecoilScale=1.0
 	bFirstPersonModels=true
+	ShieldEffectScale=2.5
 	FPGuns(0)=(Weapon="RocketLauncher",Scale=1.0,Offset=(Y=-1.0,Z=-3.0),BackBone="Bone_Barrel")
 	FPGuns(1)=(Weapon="Minigun",Scale=1.0,Offset=(X=1.0,Z=-4.0),MuzzleBone="Flash")
 	FPGuns(2)=(Weapon="LinkGun",Scale=1.0,Offset=(X=-2.0,Y=-1.0))
